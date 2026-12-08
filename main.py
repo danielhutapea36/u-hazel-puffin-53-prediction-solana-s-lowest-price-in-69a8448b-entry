@@ -63,6 +63,9 @@ PRICE_RE = re.compile(r"^\$(\d+)\.(\d{2})\b")
 
 def derive_low() -> Decimal:
     """Apply the FOMC-day flush rule to the snapshot; returns $55.35."""
+    slide = weekly_slide_pct()
+    if not Decimal("-30") < slide < 0:
+        raise ValueError(f"weekly slide {slide}% is not a slide; re-check data")
     gap = NOW - DEC6_LOW
     raw = DEC6_LOW - gap * FLUSH_FRACTION
     predicted = raw.quantize(CENT, rounding=ROUND_HALF_UP)
@@ -74,6 +77,12 @@ def derive_low() -> Decimal:
     if not predicted < LOW_24H:
         raise ValueError(f"predicted low {predicted} not below 24h low")
     return predicted
+
+
+def weekly_slide_pct() -> Decimal:
+    """7d slide from the snapshot's high to now, in percent (-18.76)."""
+    slide = (NOW - HIGH_7D) / HIGH_7D * Decimal("100")
+    return slide.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def compose_line(price: Decimal) -> str:
@@ -144,6 +153,7 @@ def self_test() -> int:
         print(f"{'PASS' if ok else 'FAIL'}  {name}")
 
     expect("derived low is $55.35", derive_low() == Decimal("55.35"))
+    expect("weekly slide is -18.76%", weekly_slide_pct() == Decimal("-18.76"))
     expect("predicted below Dec 6 anchor", derive_low() < DEC6_LOW)
     expect("predicted above 7d low", derive_low() > LOW_7D)
     expect("predicted below 24h low", derive_low() < LOW_24H)
